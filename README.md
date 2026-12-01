@@ -212,8 +212,9 @@ repotrace replay-all [OPTIONS]
 | `--overwrite` | Replace the output file if it already exists. |
 | `--keep-going` | Exit 0 even when some replays no longer reproduce. |
 
-Reports that raise during replay — for example a report with no usable command —
-are counted as failures rather than aborting the sweep.
+Reports that raise during replay, for example a report with no usable command,
+are counted as failures. The exception text stays on that report's result, and
+the sweep continues.
 
 ### `report`
 
