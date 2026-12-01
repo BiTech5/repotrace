@@ -777,3 +777,19 @@ def test_version_command():
 
 def test_main_is_callable():
     assert callable(cli.main)
+
+
+def test_replay_all_keeps_bracketed_failure_text_literal(store):
+    missing = "tools/[/red]/runner"
+    ReportStore(store).save(
+        BugReport(
+            id="missing", title="missing command", metadata={"command": [missing]}
+        )
+    )
+
+    result = run("replay-all", "--store", str(store))
+
+    assert result.exit_code == 0
+    plain = " ".join(result.output.replace("│", " ").split())
+    assert "failed 1" in plain
+    assert missing in plain

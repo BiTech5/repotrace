@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 import typer
 from rich.console import Console
 from rich.table import Table
+from rich.text import Text
 
 from repotrace.capture import capture_command
 from repotrace.generator import generate_test, write_test
@@ -124,7 +125,7 @@ def _print_replay_table(summary: ReplaySummary) -> None:
             result.report_id or "(no id)",
             outcome,
             format_exit_code(result.exit_code),
-            detail,
+            Text(detail),
         )
     console.print(table)
     console.print(
