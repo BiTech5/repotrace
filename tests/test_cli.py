@@ -610,6 +610,20 @@ def test_replay_all_output_guards_overwrite(store, tmp_path):
     assert destination.read_text(encoding="utf-8") == "existing"
 
 
+def test_replay_all_prints_the_failure_reason(store):
+    ReportStore(store).save(BugReport(id="empty", title="no command"))
+
+    result = run("replay-all", "--store", str(store))
+
+    assert result.exit_code == 0
+    plain = result.output.replace("│", " ").replace("┃", " ")
+    collapsed = " ".join(plain.split())
+    assert "failed 1" in collapsed
+    assert "differs 0" in collapsed
+    assert "ValueError" in collapsed
+    assert "does not contain a command" in collapsed
+
+
 def test_replay_all_empty_store(store):
     result = run("replay-all", "--store", str(store))
 

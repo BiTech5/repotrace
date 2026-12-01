@@ -113,14 +113,18 @@ def _print_replay_table(summary: ReplaySummary) -> None:
     table.add_column("Differences")
 
     for result in summary.results:
-        outcome = (
-            "[green]reproduced[/green]" if result.matched else "[red]differs[/red]"
-        )
+        if result.outcome is Outcome.FAILED:
+            outcome = "[red]failed[/red]"
+        elif result.matched:
+            outcome = "[green]reproduced[/green]"
+        else:
+            outcome = "[red]differs[/red]"
+        detail = result.error or ", ".join(result.differences) or "none"
         table.add_row(
             result.report_id or "(no id)",
             outcome,
             format_exit_code(result.exit_code),
-            ", ".join(result.differences) or "none",
+            detail,
         )
     console.print(table)
     console.print(
