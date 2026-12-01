@@ -109,6 +109,7 @@ def test_report_section_renders_heading_and_separator():
 def test_outcome_label():
     assert outcome_label(Outcome.MATCHED) == "reproduced"
     assert outcome_label(Outcome.DIFFERS) == "no longer reproduces"
+    assert outcome_label(Outcome.FAILED) == "failed to run"
 
 
 # --- report rendering ---------------------------------------------------
@@ -311,6 +312,26 @@ def test_format_replays_renders_totals_and_rows():
     assert "**Reproducibility:** 50%" in rendered
     assert "| `one` | `matched` | 2 | none |" in rendered
     assert "| `two` | `differs` | 2 | exit code 0 -> 2 |" in rendered
+
+
+def test_format_replays_shows_a_failure_error():
+    summary = build_summary(
+        total=1,
+        failed=1,
+        results=[
+            make_replay(
+                "empty",
+                Outcome.FAILED,
+                error="ValueError: Report 'empty' does not contain a command",
+            )
+        ],
+    )
+
+    rendered = format_replays(summary)
+
+    assert "**Failed to run:** 1" in rendered
+    assert "| `empty` | `failed` | — | " in rendered
+    assert "does not contain a command" in rendered
 
 
 def test_format_replays_handles_empty_summary():

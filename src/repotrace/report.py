@@ -128,9 +128,13 @@ def outcome_label(outcome: Outcome) -> str:
         outcome: The verdict to label.
 
     Returns:
-        ``"reproduced"`` or ``"no longer reproduces"``.
+        ``"reproduced"``, ``"no longer reproduces"``, or ``"failed to run"``.
     """
-    return "reproduced" if outcome is Outcome.MATCHED else "no longer reproduces"
+    if outcome is Outcome.MATCHED:
+        return "reproduced"
+    if outcome is Outcome.FAILED:
+        return "failed to run"
+    return "no longer reproduces"
 
 
 def _command_from_metadata(metadata: dict[str, Any]) -> list[str]:
@@ -156,7 +160,7 @@ def _command_from_metadata(metadata: dict[str, Any]) -> list[str]:
 
 def _replay_lines(report: BugReport, result: ReplayResult) -> list[str]:
     command = _command_from_metadata(report.metadata)
-    return [
+    lines = [
         f"**Outcome:** `{result.outcome.value}` ({outcome_label(result.outcome)})",
         (
             f"**Exit code:** {format_exit_code(result.exit_code)} "
@@ -168,6 +172,9 @@ def _replay_lines(report: BugReport, result: ReplayResult) -> list[str]:
         "Differences: "
         + (", ".join(result.differences) if result.differences else "none"),
     ]
+    if result.error:
+        lines.append(f"Error: {result.error}")
+    return lines
 
 
 def format_report(
@@ -262,7 +269,12 @@ def _outcome_style(result: ReplayResult) -> str:
 def render_result_line(result: ReplayResult) -> str:
     style = _outcome_style(result)
     label = result.report_id or "(no id)"
-    detail = ", ".join(result.differences) if result.differences else "no differences"
+    if result.error:
+        detail = result.error
+    elif result.differences:
+        detail = ", ".join(result.differences)
+    else:
+        detail = "no differences"
     return f"[{style}]{label}[/{style}] `{result.outcome.value}` — {detail}"
 
 
@@ -281,12 +293,13 @@ def format_replays(summary: ReplaySummary, *, max_rows: int | None = None) -> st
     ]
     rows = summary.results if max_rows is None else summary.results[:max_rows]
     for result in rows:
+        detail = result.error or ", ".join(result.differences) or "none"
         lines.append(
             "| "
             f"`{escape_cell(result.report_id or '—')}` | "
             f"`{escape_cell(result.outcome.value)}` | "
             f"{escape_cell(format_exit_code(result.exit_code))} | "
-            f"{escape_cell(', '.join(result.differences) or 'none')} |"
+            f"{escape_cell(detail)} |"
         )
     if max_rows is not None and len(summary.results) > max_rows:
         hidden = len(summary.results) - max_rows

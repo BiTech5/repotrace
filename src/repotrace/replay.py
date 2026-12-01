@@ -14,6 +14,7 @@ from repotrace.storage import BugReport, ReportStore
 class Outcome(str, Enum):
     MATCHED = "matched"
     DIFFERS = "differs"
+    FAILED = "failed"
 
 
 class ReplayResult(BaseModel):
@@ -38,6 +39,10 @@ class ReplayResult(BaseModel):
     differences: list[str] = Field(
         default_factory=list,
         description="Human readable list of fields that changed",
+    )
+    error: str = Field(
+        default="",
+        description="Exception text when the replay could not be run",
     )
     trace: Trace | None = Field(
         default=None, description="Raw trace produced by the replay"
@@ -220,9 +225,9 @@ def replay_all(
 ) -> ReplaySummary:
     """Replay every report in ``store`` and summarise the outcomes.
 
-    Reports that raise — for example a report without a usable command — are
-    counted as failures rather than aborting the sweep, so one malformed report
-    does not hide the rest of the results.
+    Reports that raise, for example a report without a usable command, are
+    counted as failures and kept in the results with the exception text, so
+    one malformed report does not hide the rest of the sweep.
 
     Args:
         store: Store whose reports should be replayed.
@@ -231,14 +236,16 @@ def replay_all(
         match_output: When false, only exit codes are compared.
 
     Returns:
-        A :class:`ReplaySummary` with per-report results and totals.
+        A :class:`ReplaySummary` with per-report results and totals. A report
+        that could not be replayed has ``outcome`` ``failed`` and ``error``
+        set to the exception type and message.
 
     Raises:
-        FileNotFoundError: If a report disappears from ``store`` between listing
-            and loading it. Nothing is raised for reports that fail to replay.
+        Exception: Exceptions other than ``ValueError``, ``TypeError``, and
+            ``OSError`` still propagate. Those three are recorded on a failed
+            result, including a missing executable, and the sweep continues.
     """
     results: list[ReplayResult] = []
-    failed = 0
     for report_id in store.list_ids():
         try:
             results.append(
@@ -250,13 +257,20 @@ def replay_all(
                     match_output=match_output,
                 )
             )
-        except (ValueError, TypeError, OSError):
-            failed += 1
+        except (ValueError, TypeError, OSError) as error:
+            results.append(
+                ReplayResult(
+                    report_id=report_id,
+                    outcome=Outcome.FAILED,
+                    error=f"{type(error).__name__}: {error}",
+                )
+            )
     matched = sum(1 for result in results if result.matched)
+    failed = sum(1 for result in results if result.outcome is Outcome.FAILED)
     return ReplaySummary(
-        total=len(results) + failed,
+        total=len(results),
         matched=matched,
-        differed=len(results) - matched,
+        differed=len(results) - matched - failed,
         failed=failed,
         results=results,
     )
