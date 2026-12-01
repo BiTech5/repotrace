@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
+from rich.markup import escape
 
 from repotrace.replay import Outcome, ReplayResult, ReplaySummary
 from repotrace.search import report_exit_code
@@ -270,7 +271,7 @@ def render_result_line(result: ReplayResult) -> str:
     style = _outcome_style(result)
     label = result.report_id or "(no id)"
     if result.error:
-        detail = result.error
+        detail = escape(result.error)
     elif result.differences:
         detail = ", ".join(result.differences)
     else:

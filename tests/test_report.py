@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 from pydantic import ValidationError
+from rich.text import Text
 
 from repotrace.capture import run_capture
 from repotrace.replay import Outcome, ReplayResult, ReplaySummary
@@ -396,3 +397,12 @@ def test_report_section_is_frozen():
     section = ReportSection(title="Summary")
     with pytest.raises(ValidationError):
         section.title = "changed"
+
+
+def test_render_result_line_keeps_bracketed_failure_text_literal():
+    error = "FileNotFoundError: tools/[/red]/runner"
+    result = make_replay("missing", Outcome.FAILED, error=error)
+
+    rendered = Text.from_markup(render_result_line(result)).plain
+
+    assert error in rendered
