@@ -248,8 +248,43 @@ def test_replay_all_survives_bad_reports(tmp_path):
 
     assert summary.total == 2
     assert summary.matched == 1
+    assert summary.differed == 0
     assert summary.failed == 1
-    assert [result.report_id for result in summary.results] == ["good"]
+    by_id = {result.report_id: result for result in summary.results}
+    assert by_id["good"].matched is True
+    assert by_id["empty"].outcome is Outcome.FAILED
+    assert "does not contain a command" in by_id["empty"].error
+
+
+def test_replay_all_keeps_exception_text_on_failed_results(tmp_path):
+    """A report that cannot be replayed stays in the summary with its error."""
+    store = ReportStore(tmp_path / "reports")
+    store.save(make_report(report_id="good"))
+    store.save(BugReport(id="empty", title="no command"))
+    store.save(
+        BugReport(
+            id="missing-bin",
+            title="missing binary",
+            metadata={
+                "command": ["repotrace-missing-binary-xyz"],
+                "exit_code": 1,
+            },
+        )
+    )
+
+    summary = replay_all(store)
+
+    by_id = {result.report_id: result for result in summary.results}
+    assert summary.total == 3
+    assert summary.matched == 1
+    assert summary.differed == 0
+    assert summary.failed == 2
+    assert set(by_id) == {"good", "empty", "missing-bin"}
+    assert by_id["good"].matched is True
+    assert by_id["empty"].error.startswith("ValueError:")
+    assert "does not contain a command" in by_id["empty"].error
+    assert by_id["missing-bin"].error.startswith("FileNotFoundError:")
+    assert "repotrace-missing-binary-xyz" in by_id["missing-bin"].error
 
 
 def test_replay_all_empty_store():

@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 from pydantic import ValidationError
+from rich.text import Text
 
 from repotrace.capture import run_capture
 from repotrace.replay import Outcome, ReplayResult, ReplaySummary
@@ -109,6 +110,7 @@ def test_report_section_renders_heading_and_separator():
 def test_outcome_label():
     assert outcome_label(Outcome.MATCHED) == "reproduced"
     assert outcome_label(Outcome.DIFFERS) == "no longer reproduces"
+    assert outcome_label(Outcome.FAILED) == "failed to run"
 
 
 # --- report rendering ---------------------------------------------------
@@ -313,6 +315,26 @@ def test_format_replays_renders_totals_and_rows():
     assert "| `two` | `differs` | 2 | exit code 0 -> 2 |" in rendered
 
 
+def test_format_replays_shows_a_failure_error():
+    summary = build_summary(
+        total=1,
+        failed=1,
+        results=[
+            make_replay(
+                "empty",
+                Outcome.FAILED,
+                error="ValueError: Report 'empty' does not contain a command",
+            )
+        ],
+    )
+
+    rendered = format_replays(summary)
+
+    assert "**Failed to run:** 1" in rendered
+    assert "| `empty` | `failed` | — | " in rendered
+    assert "does not contain a command" in rendered
+
+
 def test_format_replays_handles_empty_summary():
     rendered = format_replays(build_summary())
 
@@ -375,3 +397,12 @@ def test_report_section_is_frozen():
     section = ReportSection(title="Summary")
     with pytest.raises(ValidationError):
         section.title = "changed"
+
+
+def test_render_result_line_keeps_bracketed_failure_text_literal():
+    error = "FileNotFoundError: tools/[/red]/runner"
+    result = make_replay("missing", Outcome.FAILED, error=error)
+
+    rendered = Text.from_markup(render_result_line(result)).plain
+
+    assert error in rendered
