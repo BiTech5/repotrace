@@ -170,6 +170,33 @@ def test_cli_reports_timeout_without_a_traceback(store, tmp_path):
     assert not output_path.exists()
 
 
+def test_replay_all_records_timeout_and_continues(store):
+    first_id = capture_report(store)
+    second_id = capture_report(store)
+    expired = subprocess.TimeoutExpired([*CMD_FAIL, "--secret-token"], 300)
+    real_run = subprocess.run
+    calls = 0
+
+    def run_once_timeout(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise expired
+        return real_run(*args, **kwargs)
+
+    with patch("repotrace.capture.subprocess.run", side_effect=run_once_timeout):
+        result = run("replay-all", "--store", str(store))
+
+    assert result.exit_code == 0
+    plain = " ".join(result.output.replace("│", " ").split())
+    assert "failed 1" in plain
+    assert "reproduced 1" in plain
+    assert "TimeoutExpired: timed out after 300 seconds" in plain
+    assert "--secret-token" not in plain
+    assert first_id in plain
+    assert second_id in plain
+
+
 def test_capture_keep_going_masks_failure(store):
     result = run("capture", "--store", str(store), "--keep-going", *CMD_FAIL)
 
