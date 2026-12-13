@@ -143,17 +143,31 @@ def test_cli_command_timeout(store, options, expected):
     assert timeouts == [expected, expected, expected]
 
 
-def test_cli_reports_timeout_without_a_traceback(store):
+def test_cli_reports_timeout_without_a_traceback(store, tmp_path):
     report_id = capture_report(store)
+    output_path = tmp_path / "report.md"
     expired = subprocess.TimeoutExpired(CMD_FAIL, 300)
     with patch("repotrace.capture.subprocess") as process:
         process.run.side_effect = expired
-        for args in [("capture", *CMD_FAIL), ("replay", report_id)]:
+        for args in [
+            ("capture", *CMD_FAIL),
+            ("replay", report_id),
+            (
+                "report",
+                "--store",
+                str(store),
+                "--output",
+                str(output_path),
+                "--replay",
+                report_id,
+            ),
+        ]:
             result = run(*args)
             assert result.exit_code == 2
             assert "timed out after 300 seconds" in result.output
 
     assert ReportStore(store).list_ids() == [report_id]
+    assert not output_path.exists()
 
 
 def test_capture_keep_going_masks_failure(store):
