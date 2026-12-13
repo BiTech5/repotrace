@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from enum import Enum
 from pathlib import Path
+from subprocess import TimeoutExpired
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from repotrace.capture import Trace, run_capture
+from repotrace.capture import DEFAULT_TIMEOUT, Trace, run_capture
 from repotrace.generator import Reproduction
 from repotrace.storage import BugReport, ReportStore
 
@@ -98,7 +99,7 @@ def replay(
     source: Reproduction | Trace | BugReport,
     *,
     cwd: Path | str | None = None,
-    timeout: float | None = None,
+    timeout: float | None = DEFAULT_TIMEOUT,
     match_output: bool = True,
 ) -> ReplayResult:
     """Re-run a recorded command and compare it with the original failure.
@@ -111,7 +112,7 @@ def replay(
     Args:
         source: A :class:`Reproduction`, :class:`Trace`, or :class:`BugReport`.
         cwd: Working directory to replay in; defaults to the recorded one.
-        timeout: Seconds to wait before the process is killed.
+        timeout: Seconds to wait for the process, or ``None`` for no limit.
         match_output: When false, only the exit code is compared.
 
     Returns:
@@ -158,7 +159,7 @@ def replay_report(
     report: BugReport,
     *,
     cwd: Path | str | None = None,
-    timeout: float | None = None,
+    timeout: float | None = DEFAULT_TIMEOUT,
     match_output: bool = True,
 ) -> ReplayResult:
     """Replay a stored report by re-running its recorded command.
@@ -166,7 +167,7 @@ def replay_report(
     Args:
         report: The report whose recorded command should be re-run.
         cwd: Working directory to replay in; defaults to the recorded one.
-        timeout: Seconds to wait before the process is killed.
+        timeout: Seconds to wait for the process, or ``None`` for no limit.
         match_output: When false, only the exit code is compared.
 
     Returns:
@@ -188,7 +189,7 @@ def replay_from_store(
     store: ReportStore,
     *,
     cwd: Path | str | None = None,
-    timeout: float | None = None,
+    timeout: float | None = DEFAULT_TIMEOUT,
     match_output: bool = True,
 ) -> ReplayResult:
     """Load ``report_id`` from ``store`` and replay it.
@@ -197,7 +198,7 @@ def replay_from_store(
         report_id: Identifier of the stored report to replay.
         store: Store the report is loaded from.
         cwd: Working directory to replay in; defaults to the recorded one.
-        timeout: Seconds to wait before the process is killed.
+        timeout: Seconds to wait for the process, or ``None`` for no limit.
         match_output: When false, only the exit code is compared.
 
     Returns:
@@ -220,7 +221,7 @@ def replay_all(
     store: ReportStore,
     *,
     cwd: Path | str | None = None,
-    timeout: float | None = None,
+    timeout: float | None = DEFAULT_TIMEOUT,
     match_output: bool = True,
 ) -> ReplaySummary:
     """Replay every report in ``store`` and summarise the outcomes.
@@ -232,7 +233,7 @@ def replay_all(
     Args:
         store: Store whose reports should be replayed.
         cwd: Working directory to replay in; defaults to each recorded one.
-        timeout: Seconds to wait before each process is killed.
+        timeout: Seconds to wait for each process, or ``None`` for no limit.
         match_output: When false, only exit codes are compared.
 
     Returns:
@@ -241,9 +242,9 @@ def replay_all(
         set to the exception type and message.
 
     Raises:
-        Exception: Exceptions other than ``ValueError``, ``TypeError``, and
-            ``OSError`` still propagate. Those three are recorded on a failed
-            result, including a missing executable, and the sweep continues.
+        Exception: Exceptions other than ``ValueError``, ``TypeError``, ``OSError``,
+            and ``TimeoutExpired`` still propagate. These four are recorded on a
+            failed result and the sweep continues.
     """
     results: list[ReplayResult] = []
     for report_id in store.list_ids():
@@ -257,11 +258,12 @@ def replay_all(
                     match_output=match_output,
                 )
             )
-        except (ValueError, TypeError, OSError) as error:
+        except (ValueError, TypeError, OSError, TimeoutExpired) as error:
             results.append(
                 ReplayResult(
                     report_id=report_id,
                     outcome=Outcome.FAILED,
+                    timeout=timeout if isinstance(error, TimeoutExpired) else None,
                     error=f"{type(error).__name__}: {error}",
                 )
             )
