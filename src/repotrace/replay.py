@@ -259,12 +259,20 @@ def replay_all(
                 )
             )
         except (ValueError, TypeError, OSError, TimeoutExpired) as error:
+            if isinstance(error, TimeoutExpired):
+                error_text = (
+                    f"{type(error).__name__}: timed out after {error.timeout:g} seconds"
+                )
+                recorded_timeout = timeout
+            else:
+                error_text = f"{type(error).__name__}: {error}"
+                recorded_timeout = None
             results.append(
                 ReplayResult(
                     report_id=report_id,
                     outcome=Outcome.FAILED,
-                    timeout=timeout if isinstance(error, TimeoutExpired) else None,
-                    error=f"{type(error).__name__}: {error}",
+                    timeout=recorded_timeout,
+                    error=error_text,
                 )
             )
     matched = sum(1 for result in results if result.matched)

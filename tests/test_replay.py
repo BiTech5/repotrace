@@ -248,14 +248,16 @@ def test_replay_all_continues_after_timeout(tmp_path):
     store.save(make_report(report_id="a"))
     store.save(make_report(report_id="b"))
 
-    expired = subprocess.TimeoutExpired(["python"], 300)
+    expired = subprocess.TimeoutExpired(["python", "--secret-token", "top-secret"], 300)
     with patch("repotrace.replay.run_capture", side_effect=[expired, make_trace()]):
         summary = replay_all(store)
 
     assert summary.failed == 1
     first, second = summary.results
     assert first.outcome is Outcome.FAILED
-    assert first.error.startswith("TimeoutExpired:")
+    assert first.error == "TimeoutExpired: timed out after 300 seconds"
+    assert "--secret-token" not in first.error
+    assert "top-secret" not in first.error
     assert first.timeout == 300
     assert second.matched
     assert second.timeout == 300
