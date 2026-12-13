@@ -102,7 +102,7 @@ def test_run_capture_records_success(tmp_path):
 
 @pytest.mark.parametrize("capture", [run_capture, capture_command])
 def test_capture_timeout(capture):
-    command = ["python", "-c", "pass"]
+    command = [sys.executable, "-c", "pass"]
     with patch("repotrace.capture.subprocess", wraps=subprocess) as process:
         capture(command)
         assert process.run.call_args.kwargs["timeout"] == 300
