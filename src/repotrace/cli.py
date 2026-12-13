@@ -2,13 +2,14 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from subprocess import TimeoutExpired
 
 import typer
 from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
-from repotrace.capture import capture_command
+from repotrace.capture import DEFAULT_TIMEOUT, capture_command
 from repotrace.generator import generate_test, write_test
 from repotrace.replay import (
     Outcome,
@@ -62,10 +63,10 @@ def _replay_or_exit(
     store: ReportStore,
     *,
     cwd: str | None = None,
-    timeout: float | None = None,
+    timeout: float | None = DEFAULT_TIMEOUT,
     match_output: bool = True,
 ) -> ReplayResult:
-    """Replay ``report_id``, exiting with code 2 when the report is missing.
+    """Exit with code 2 if the report is missing or the replay times out.
 
     ``replay_from_store`` re-reads the report from disk, so a report that
     vanished between listing and replaying must not escape as a traceback.
@@ -76,6 +77,9 @@ def _replay_or_exit(
         )
     except FileNotFoundError as error:
         console.print(f"[red]no such report:[/red] {report_id}")
+        raise typer.Exit(2) from error
+    except TimeoutExpired as error:
+        console.print(f"[red]command timed out after {error.timeout:g} seconds[/red]")
         raise typer.Exit(2) from error
 
 
@@ -216,8 +220,10 @@ def capture(
     cwd: str | None = typer.Option(
         None, "--cwd", help="Working directory for the run."
     ),
-    timeout: float | None = typer.Option(
-        None, "--timeout", help="Seconds to wait before the command is killed."
+    timeout: float = typer.Option(
+        DEFAULT_TIMEOUT,
+        "--timeout",
+        help="Seconds to wait before the command is killed.",
     ),
     title: str | None = typer.Option(None, "--title", help="Title for the report."),
     report_id: str | None = typer.Option(
@@ -265,6 +271,9 @@ def capture(
         raise typer.Exit(2) from error
     except FileNotFoundError as error:
         console.print(f"[red]command not found:[/red] {error}")
+        raise typer.Exit(2) from error
+    except TimeoutExpired as error:
+        console.print(f"[red]command timed out after {error.timeout:g} seconds[/red]")
         raise typer.Exit(2) from error
 
     console.print(f"captured [cyan]{report.id}[/cyan]")
@@ -426,8 +435,10 @@ def replay(
     cwd: str | None = typer.Option(
         None, "--cwd", help="Working directory (default: the recorded one)."
     ),
-    timeout: float | None = typer.Option(
-        None, "--timeout", help="Seconds to wait before the command is killed."
+    timeout: float = typer.Option(
+        DEFAULT_TIMEOUT,
+        "--timeout",
+        help="Seconds to wait before the command is killed.",
     ),
     exit_code_only: bool = typer.Option(
         False,
@@ -467,8 +478,10 @@ def replay_all_command(
     cwd: str | None = typer.Option(
         None, "--cwd", help="Working directory (default: each recorded one)."
     ),
-    timeout: float | None = typer.Option(
-        None, "--timeout", help="Seconds to wait before each command is killed."
+    timeout: float = typer.Option(
+        DEFAULT_TIMEOUT,
+        "--timeout",
+        help="Seconds to wait before each command is killed.",
     ),
     exit_code_only: bool = typer.Option(
         False,
