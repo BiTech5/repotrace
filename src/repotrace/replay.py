@@ -239,7 +239,9 @@ def replay_all(
     Returns:
         A :class:`ReplaySummary` with per-report results and totals. A report
         that could not be replayed has ``outcome`` ``failed`` and ``error``
-        set to the exception type and message.
+        set to the exception type and message, except ``TimeoutExpired``, which
+        records ``TimeoutExpired: timed out after <seconds> seconds`` without
+        the command arguments.
 
     Raises:
         Exception: Exceptions other than ``ValueError``, ``TypeError``, ``OSError``,
