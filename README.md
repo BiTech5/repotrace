@@ -97,7 +97,7 @@ repotrace capture [OPTIONS] COMMAND...
 | --- | --- |
 | `--store, -s PATH` | Report store directory. Default `.repotrace/reports`. |
 | `--cwd PATH` | Working directory for the run. |
-| `--timeout SECONDS` | Seconds to wait before the command is killed. |
+| `--timeout SECONDS` | Seconds to wait before the command is killed. Default 300. |
 | `--title TEXT` | Title for the report (default: a summary of the command). |
 | `--id TEXT` | Report id (default: a fresh UUID4). |
 | `--overwrite` | Replace an existing report with the same id. |
@@ -187,7 +187,7 @@ repotrace replay [OPTIONS] REPORT_ID
 | --- | --- |
 | `--store, -s PATH` | Report store directory. |
 | `--cwd PATH` | Working directory (default: the recorded one). |
-| `--timeout SECONDS` | Seconds to wait before the command is killed. |
+| `--timeout SECONDS` | Seconds to wait before the command is killed. Default 300. |
 | `--exit-code-only` | Compare exit codes only, ignoring captured output. |
 | `--keep-going` | Exit 0 even when the replay no longer reproduces. |
 
@@ -206,15 +206,19 @@ repotrace replay-all [OPTIONS]
 | --- | --- |
 | `--store, -s PATH` | Report store directory. |
 | `--cwd PATH` | Working directory (default: each recorded one). |
-| `--timeout SECONDS` | Seconds to wait before each command is killed. |
+| `--timeout SECONDS` | Seconds to wait before each command is killed. Default 300 per report. |
 | `--exit-code-only` | Compare exit codes only, ignoring captured output. |
 | `--output, -o PATH` | Write the sweep as Markdown to this file. |
 | `--overwrite` | Replace the output file if it already exists. |
 | `--keep-going` | Exit 0 even when some replays no longer reproduce. |
 
-Reports that raise during replay, for example a report with no usable command,
-are counted as failures. The exception text stays on that report's result, and
-the sweep continues.
+Reports that raise `ValueError`, `TypeError`, `OSError`, or `TimeoutExpired`
+during replay, including commands that time out and reports with no usable
+command, are counted as failures. Ordinary caught exceptions keep their type
+and message on that report's result, while timeouts record only
+`TimeoutExpired: timed out after <seconds> seconds` (omitting command
+arguments), and the sweep continues. When reports fail or time out without any
+report differing, `replay-all` still exits `0`.
 
 ### `report`
 
@@ -229,7 +233,7 @@ repotrace report [OPTIONS] REPORT_ID
 | `--store, -s PATH` | Report store directory. |
 | `--output, -o PATH` | Write the Markdown report to this file. |
 | `--overwrite` | Replace the output file if it already exists. |
-| `--replay` | Replay the report first and include the verdict. |
+| `--replay` | Replay the report first with a 300-second timeout and include the verdict. |
 | `--no-metadata` | Omit the metadata section. |
 | `--no-events` | Omit the event listing. |
 
@@ -265,10 +269,12 @@ part of the interface:
 | --- | --- |
 | `0` | Success. |
 | `1` | A captured command failed, or a replay no longer reproduces. |
-| `2` | Usage or lookup error: a missing report, a missing binary, an unwritable output path, or an invalid search filter. |
+| `2` | A missing report, a missing binary, an unwritable output path, an invalid search filter, or a timeout in `capture`, `replay` or `report --replay`. |
 
-`capture` propagates the captured command's own exit code. Use `--keep-going` on
-`capture`, `replay`, or `replay-all` to force `0` regardless.
+`capture` propagates the captured command's own exit code. A timed-out capture
+writes no report. `replay-all` exits `0` when failed or timed-out reports are
+recorded and no report differs. Use `--keep-going` on `capture`, `replay`, or
+`replay-all` to ignore a completed command's exit code or a replay difference.
 
 ## Examples
 
@@ -481,15 +487,20 @@ from repotrace.report import (
 Notable signatures:
 
 ```python
-replay(source, *, cwd=None, timeout=None, match_output=True) -> ReplayResult
-replay_from_store(report_id, store, *, cwd=None, timeout=None,
+replay(source, *, cwd=None, timeout=300.0, match_output=True) -> ReplayResult
+replay_from_store(report_id, store, *, cwd=None, timeout=300.0,
                   match_output=True) -> ReplayResult
-replay_all(store, *, cwd=None, timeout=None, match_output=True) -> ReplaySummary
+replay_all(store, *, cwd=None, timeout=300.0, match_output=True) -> ReplaySummary
 format_report(report, *, result=None, include_metadata=True,
                include_events=True) -> str
 format_replays(summary, *, max_rows=None) -> str
 generate_test(source, *, function_name=None, match_output=True) -> str
 ```
+
+Capture and replay wait up to 300 seconds per command by default. Pass
+`timeout=None` in Python to wait indefinitely. Single commands raise
+`subprocess.TimeoutExpired` on timeout. `replay_all` records a failed result
+and moves on to the next report.
 
 `replay` accepts a `Reproduction`, a `Trace`, or a `BugReport`, so the same
 call works on a fresh capture or a persisted report. `diff(result)` returns a

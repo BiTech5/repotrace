@@ -1,5 +1,7 @@
+import subprocess
 import sys
 from datetime import UTC, datetime
+from unittest.mock import patch
 
 import pytest
 from pydantic import ValidationError
@@ -105,6 +107,7 @@ def test_replay_matched_run(tmp_path):
     result = replay(trace, cwd=tmp_path)
 
     assert result.outcome is Outcome.MATCHED
+    assert result.timeout == 300
     assert result.matched is True
     assert result.reproducible is True
     assert result.exit_code == 2
@@ -118,6 +121,7 @@ def test_replay_detects_changed_exit_code():
 
     result = replay(Reproduction.from_trace(trace), timeout=None)
     assert result.matched is True
+    assert result.timeout is None
 
     changed = Reproduction.from_trace(trace).model_copy(update={"exit_code": 0})
     differs = replay(changed)
@@ -237,6 +241,26 @@ def test_replay_all_counts_outcomes(tmp_path):
         "changed",
         "reproducible",
     ]
+
+
+def test_replay_all_continues_after_timeout(tmp_path):
+    store = ReportStore(tmp_path / "reports")
+    store.save(make_report(report_id="a"))
+    store.save(make_report(report_id="b"))
+
+    expired = subprocess.TimeoutExpired(["python", "--secret-token", "top-secret"], 300)
+    with patch("repotrace.replay.run_capture", side_effect=[expired, make_trace()]):
+        summary = replay_all(store)
+
+    assert summary.failed == 1
+    first, second = summary.results
+    assert first.outcome is Outcome.FAILED
+    assert first.error == "TimeoutExpired: timed out after 300 seconds"
+    assert "--secret-token" not in first.error
+    assert "top-secret" not in first.error
+    assert first.timeout == 300
+    assert second.matched
+    assert second.timeout == 300
 
 
 def test_replay_all_survives_bad_reports(tmp_path):

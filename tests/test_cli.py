@@ -2,6 +2,7 @@ import re
 import subprocess
 import sys
 from datetime import UTC, datetime
+from unittest.mock import patch
 from uuid import UUID
 
 import pytest
@@ -127,6 +128,73 @@ def test_capture_exits_zero_on_success(store):
 
     assert result.exit_code == 0
     assert "exit code 0" in result.output
+
+
+@pytest.mark.parametrize(
+    ("options", "expected"), [([], 300), (["--timeout", "12.5"], 12.5)]
+)
+def test_cli_command_timeout(store, options, expected):
+    with patch("repotrace.capture.subprocess", wraps=subprocess) as process:
+        assert run("capture", *options, "--id", "sample", *CMD_OK).exit_code == 0
+        assert run("replay", *options, "sample").exit_code == 0
+        assert run("replay-all", *options).exit_code == 0
+
+    timeouts = [call.kwargs["timeout"] for call in process.run.call_args_list]
+    assert timeouts == [expected, expected, expected]
+
+
+def test_cli_reports_timeout_without_a_traceback(store, tmp_path):
+    report_id = capture_report(store)
+    output_path = tmp_path / "report.md"
+    expired = subprocess.TimeoutExpired(CMD_FAIL, 300)
+    with patch("repotrace.capture.subprocess") as process:
+        process.run.side_effect = expired
+        for args in [
+            ("capture", *CMD_FAIL),
+            ("replay", report_id),
+            (
+                "report",
+                "--store",
+                str(store),
+                "--output",
+                str(output_path),
+                "--replay",
+                report_id,
+            ),
+        ]:
+            result = run(*args)
+            assert result.exit_code == 2
+            assert "timed out after 300 seconds" in result.output
+
+    assert ReportStore(store).list_ids() == [report_id]
+    assert not output_path.exists()
+
+
+def test_replay_all_records_timeout_and_continues(store):
+    first_id = capture_report(store)
+    second_id = capture_report(store)
+    expired = subprocess.TimeoutExpired([*CMD_FAIL, "--secret-token"], 300)
+    real_run = subprocess.run
+    calls = 0
+
+    def run_once_timeout(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise expired
+        return real_run(*args, **kwargs)
+
+    with patch("repotrace.capture.subprocess.run", side_effect=run_once_timeout):
+        result = run("replay-all", "--store", str(store))
+
+    assert result.exit_code == 0
+    plain = " ".join(result.output.replace("│", " ").split())
+    assert "failed 1" in plain
+    assert "reproduced 1" in plain
+    assert "TimeoutExpired: timed out after 300 seconds" in plain
+    assert "--secret-token" not in plain
+    assert first_id in plain
+    assert second_id in plain
 
 
 def test_capture_keep_going_masks_failure(store):
@@ -647,8 +715,10 @@ def test_report_prints_markdown(store):
 def test_report_with_replay_includes_verdict(store):
     report_id = capture_report(store)
 
-    result = run("report", "--store", str(store), report_id, "--replay")
+    with patch("repotrace.capture.subprocess", wraps=subprocess) as process:
+        result = run("report", "--store", str(store), report_id, "--replay")
 
+    assert process.run.call_args.kwargs["timeout"] == 300
     assert result.exit_code == 0
     assert "# Replay report — reproduced" in result.output
     assert "## Replay outcome" in result.output

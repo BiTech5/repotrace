@@ -1,5 +1,7 @@
+import subprocess
 import sys
 from datetime import datetime
+from unittest.mock import patch
 from uuid import UUID
 
 import pytest
@@ -96,6 +98,17 @@ def test_run_capture_records_success(tmp_path):
 
     assert trace.exit_code == 0
     assert trace.of_kind("stderr") == []
+
+
+@pytest.mark.parametrize("capture", [run_capture, capture_command])
+def test_capture_timeout(capture):
+    command = [sys.executable, "-c", "pass"]
+    with patch("repotrace.capture.subprocess", wraps=subprocess) as process:
+        capture(command)
+        assert process.run.call_args.kwargs["timeout"] == 300
+
+        capture(command, timeout=None)
+        assert process.run.call_args.kwargs["timeout"] is None
 
 
 def test_build_report_from_failing_trace(tmp_path):

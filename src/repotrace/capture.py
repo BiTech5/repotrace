@@ -12,6 +12,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from repotrace.storage import BugReport, ReportStore
 
+DEFAULT_TIMEOUT = 300.0
+
 
 class TraceEvent(BaseModel):
     model_config = ConfigDict(frozen=True)
@@ -110,7 +112,7 @@ class Trace(BaseModel):
 def run_capture(
     command: list[str],
     cwd: Path | str | None = None,
-    timeout: float | None = None,
+    timeout: float | None = DEFAULT_TIMEOUT,
 ) -> Trace:
     """Execute ``command`` and record its outcome as a :class:`Trace`.
 
@@ -121,7 +123,7 @@ def run_capture(
     Args:
         command: Argv to execute.
         cwd: Working directory for the child process.
-        timeout: Seconds to wait before the process is killed.
+        timeout: Seconds to wait for the process, or ``None`` for no limit.
 
     Returns:
         A trace containing the command, environment, output, and exit code.
@@ -197,7 +199,7 @@ def capture_command(
     command: list[str],
     store: ReportStore | None = None,
     cwd: Path | str | None = None,
-    timeout: float | None = None,
+    timeout: float | None = DEFAULT_TIMEOUT,
     *,
     overwrite: bool = False,
     **report_overrides: Any,
@@ -209,7 +211,7 @@ def capture_command(
         store: Store to save the report into; the report is left unsaved
             when ``None``.
         cwd: Working directory for the child process.
-        timeout: Seconds to wait before the process is killed.
+        timeout: Seconds to wait for the process, or ``None`` for no limit.
         overwrite: Allow replacing an existing report in the store.
         **report_overrides: Forwarded to :func:`build_report`.
 
