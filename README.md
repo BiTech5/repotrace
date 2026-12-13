@@ -213,8 +213,10 @@ repotrace replay-all [OPTIONS]
 | `--keep-going` | Exit 0 even when some replays no longer reproduce. |
 
 Reports that raise during replay, including commands that time out and reports
-with no usable command, are counted as failures. The exception text stays on
-that report's result, and the sweep continues.
+with no usable command, are counted as failures. Ordinary exceptions keep their
+type and message on that report's result, while timeouts record only
+`TimeoutExpired: timed out after <seconds> seconds` (omitting command
+arguments), and the sweep continues.
 
 ### `report`
 
