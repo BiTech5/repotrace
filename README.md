@@ -212,11 +212,13 @@ repotrace replay-all [OPTIONS]
 | `--overwrite` | Replace the output file if it already exists. |
 | `--keep-going` | Exit 0 even when some replays no longer reproduce. |
 
-Reports that raise during replay, including commands that time out and reports
-with no usable command, are counted as failures. Ordinary exceptions keep their
-type and message on that report's result, while timeouts record only
+Reports that raise `ValueError`, `TypeError`, `OSError`, or `TimeoutExpired`
+during replay, including commands that time out and reports with no usable
+command, are counted as failures. Ordinary caught exceptions keep their type
+and message on that report's result, while timeouts record only
 `TimeoutExpired: timed out after <seconds> seconds` (omitting command
-arguments), and the sweep continues.
+arguments), and the sweep continues. When reports fail or time out without any
+report differing, `replay-all` still exits `0`.
 
 ### `report`
 
@@ -270,8 +272,9 @@ part of the interface:
 | `2` | A missing report, a missing binary, an unwritable output path, an invalid search filter, or a timeout in `capture`, `replay` or `report --replay`. |
 
 `capture` propagates the captured command's own exit code. A timed-out capture
-writes no report. Use `--keep-going` on `capture`, `replay`, or `replay-all`
-to ignore a completed command's exit code or a replay difference.
+writes no report. `replay-all` exits `0` when failed or timed-out reports are
+recorded and no report differs. Use `--keep-going` on `capture`, `replay`, or
+`replay-all` to ignore a completed command's exit code or a replay difference.
 
 ## Examples
 
